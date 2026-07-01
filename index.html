@@ -1,0 +1,1438 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>로또 6/45 멀티플 시뮬레이터</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        lottoYellow: '#f2b70a',
+                        lottoBlue: '#1062cd',
+                        lottoRed: '#e51a1a',
+                        lottoGrey: '#7f7f7f',
+                        lottoGreen: '#1fa436',
+                    },
+                    fontFamily: {
+                        sans: ['Pretendard', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'Roboto', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Google Fonts & FontAwesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css" />
+    <!-- Canvas Confetti for winning effect -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        body {
+            font-family: 'Pretendard', sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+            min-height: 100vh;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.3);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(99, 102, 241, 0.5);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(99, 102, 241, 0.8);
+        }
+        /* 3D Ball Styling */
+        .lotto-ball {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            font-weight: 800;
+            color: #fff;
+            box-shadow: inset -4px -4px 8px rgba(0, 0, 0, 0.4),
+                        inset 4px 4px 8px rgba(255, 255, 255, 0.4),
+                        0 4px 10px rgba(0, 0, 0, 0.3);
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.6);
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            transform: scale(0);
+        }
+        .lotto-ball.show {
+            transform: scale(1);
+        }
+        .ball-yellow { background: radial-gradient(circle at 30% 30%, #ffeb3b, #fbc02d, #f57f17); color: #2d1a00; text-shadow: none; }
+        .ball-blue { background: radial-gradient(circle at 30% 30%, #64b5f6, #1976d2, #0d47a1); }
+        .ball-red { background: radial-gradient(circle at 30% 30%, #e57373, #d32f2f, #b71c1c); }
+        .ball-grey { background: radial-gradient(circle at 30% 30%, #e0e0e0, #757575, #424242); }
+        .ball-green { background: radial-gradient(circle at 30% 30%, #81c784, #388e3c, #1b5e20); }
+
+        /* Lottery machine container & drum animation */
+        @keyframes bounce-slow {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+        .machine-drum {
+            animation: bounce-slow 4s ease-in-out infinite;
+        }
+        /* Glassmorphism utility */
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .glass-panel-light {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        /* Selection ball grid */
+        .select-ball-btn {
+            transition: all 0.2s ease;
+        }
+        .select-ball-btn:hover {
+            transform: translateY(-2px);
+        }
+        .select-ball-btn.selected {
+            box-shadow: 0 0 15px currentColor;
+            transform: scale(1.08);
+        }
+    </style>
+</head>
+<body class="text-slate-100 flex flex-col justify-between">
+
+    <!-- Header / Nav -->
+    <header class="w-full glass-panel sticky top-0 z-50 px-4 py-3 md:px-8 flex justify-between items-center shadow-lg border-b border-white/10">
+        <div class="flex items-center space-x-3">
+            <div class="bg-indigo-600 p-2 rounded-xl shadow-md flex items-center justify-center">
+                <i class="fa-solid fa-circle-nodes text-xl text-yellow-300 animate-spin" style="animation-duration: 8s;"></i>
+            </div>
+            <div>
+                <h1 class="text-lg md:text-xl font-black tracking-wider bg-clip-text text-transparent bg-gradient-to-r from-yellow-300 via-indigo-200 to-indigo-400">LOTTO 6/45</h1>
+                <p class="text-xs text-slate-400 font-medium">실시간 웹 기반 로또 종합 시뮬레이터</p>
+            </div>
+        </div>
+        <div class="flex space-x-1 md:space-x-2 bg-slate-900/60 p-1 rounded-xl border border-white/5 text-sm font-semibold">
+            <button onclick="switchTab('draw')" id="tab-draw" class="px-3 py-1.5 rounded-lg text-indigo-400 bg-white/10 transition-all flex items-center gap-1.5">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> <span>추첨 시뮬레이터</span>
+            </button>
+            <button onclick="switchTab('play')" id="tab-play" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-all flex items-center gap-1.5">
+                <i class="fa-solid fa-ticket"></i> <span>내 로또 & 가상 구매</span>
+            </button>
+            <button onclick="switchTab('stats')" id="tab-stats" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-all flex items-center gap-1.5">
+                <i class="fa-solid fa-chart-line"></i> <span>통계 & 분석</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 py-6 md:py-10">
+        
+        <!-- Tab 1: Draw Simulator -->
+        <section id="sect-draw" class="space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Left: Interactive Drawing Drum Machine -->
+                <div class="lg:col-span-8 flex flex-col space-y-6">
+                    <div class="glass-panel p-6 rounded-3xl relative overflow-hidden flex flex-col justify-between min-h-[480px]">
+                        <!-- Top details -->
+                        <div class="flex justify-between items-center z-10">
+                            <div>
+                                <span class="bg-indigo-900/80 text-indigo-300 text-xs font-bold px-2.5 py-1 rounded-full border border-indigo-500/20 uppercase tracking-widest">Interactive Drum</span>
+                                <h2 class="text-xl font-bold mt-1 text-white">가상 추첨기 구동</h2>
+                            </div>
+                            <div class="text-right">
+                                <span class="text-xs text-slate-400 font-semibold block">현재 회차</span>
+                                <span id="current-round-text" class="text-sm font-bold text-yellow-300">제 1234 회 (가상)</span>
+                            </div>
+                        </div>
+
+                        <!-- Visual Drawing Machine Area -->
+                        <div class="flex-grow flex flex-col items-center justify-center py-6 relative">
+                            <!-- Background glow decoration -->
+                            <div class="absolute w-72 h-72 bg-indigo-500/10 rounded-full blur-3xl -z-10"></div>
+                            
+                            <!-- Drawing machine drum -->
+                            <div class="machine-drum relative w-64 h-64 md:w-72 md:h-72 rounded-full border-4 border-slate-700 glass-panel-light flex items-center justify-center shadow-inner overflow-hidden">
+                                <!-- Drum center spinner -->
+                                <div id="drum-spinner" class="absolute w-12 h-12 border-4 border-slate-500 border-dashed rounded-full animate-spin" style="animation-duration: 4s; display: none;"></div>
+                                
+                                <!-- Bouncing physics balls container (animated with canvas or simple elements) -->
+                                <canvas id="physics-canvas" width="280" height="280" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+                                
+                                <div id="machine-placeholder" class="text-center px-4 space-y-2 z-10 transition-opacity duration-300">
+                                    <i class="fa-solid fa-circle-radiation text-5xl text-slate-500 animate-pulse"></i>
+                                    <p class="text-sm text-slate-400">추첨 시작을 누르시면<br>로또 볼이 힘차게 회전합니다.</p>
+                                </div>
+                            </div>
+
+                            <!-- Ball release tube -->
+                            <div class="w-10 h-12 border-x-4 border-b-4 border-slate-700 bg-slate-800/80 rounded-b-lg -mt-1 shadow-md"></div>
+                        </div>
+
+                        <!-- Main Results display (Drawn Balls) -->
+                        <div class="bg-slate-900/60 border border-white/5 rounded-2xl p-4 md:p-6 min-h-[110px] flex flex-col justify-center items-center">
+                            <div id="balls-display-container" class="flex flex-wrap items-center justify-center gap-3 md:gap-4 w-full">
+                                <!-- Sample initially visible balls, cleared/rendered dynamically -->
+                                <div class="text-slate-400 font-medium text-sm flex flex-col items-center gap-1 py-2">
+                                    <span class="inline-block px-3 py-1 bg-white/5 rounded-full border border-white/5 animate-pulse text-xs">추첨 대기 중...</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Controls -->
+                        <div class="flex flex-col sm:flex-row gap-3 pt-4 border-t border-white/5 mt-4">
+                            <button id="btn-start-draw" onclick="startDrawingProcess()" class="flex-1 bg-gradient-to-r from-yellow-400 to-amber-500 hover:from-yellow-300 hover:to-amber-400 text-slate-900 font-extrabold py-4 px-6 rounded-2xl shadow-lg hover:shadow-yellow-500/20 transition-all duration-300 flex items-center justify-center gap-2 text-base md:text-lg">
+                                <i class="fa-solid fa-play"></i> <span>추첨 개시</span>
+                            </button>
+                            <button id="btn-auto-draw-10" onclick="multiDraw(10)" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-4 px-5 rounded-2xl border border-indigo-400/20 transition-all flex items-center justify-center gap-2 text-sm md:text-base">
+                                <i class="fa-solid fa-forward"></i> <span>10회 고속 추첨</span>
+                            </button>
+                            <button onclick="resetDrawBoard()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-4 px-5 rounded-2xl border border-white/5 transition-all flex items-center justify-center gap-2 text-sm md:text-base">
+                                <i class="fa-solid fa-rotate-left"></i> <span>초기화</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right: Recent Drawing Board & Live Stats -->
+                <div class="lg:col-span-4 flex flex-col space-y-6">
+                    <!-- History Panel -->
+                    <div class="glass-panel p-6 rounded-3xl flex-grow flex flex-col justify-between min-h-[480px]">
+                        <div class="space-y-4">
+                            <div class="flex justify-between items-center">
+                                <div class="flex items-center space-x-2">
+                                    <i class="fa-solid fa-history text-indigo-400"></i>
+                                    <h3 class="font-bold text-lg text-white">최근 추첨 결과</h3>
+                                </div>
+                                <button onclick="clearHistory()" class="text-xs text-red-400 hover:text-red-300 transition-all font-semibold">전체 삭제</button>
+                            </div>
+                            
+                            <div id="draw-history-list" class="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
+                                <!-- Rendered dynamically -->
+                                <div class="text-center py-10 text-slate-500 text-sm">
+                                    <i class="fa-solid fa-box-open text-3xl mb-2 block text-slate-600"></i>
+                                    추첨 내역이 존재하지 않습니다.<br>추첨 개시 버튼을 클릭해 주세요!
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Instant Analytics Mini panel -->
+                        <div class="pt-4 border-t border-white/5 mt-4 space-y-3">
+                            <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider">최신 추첨번호 간단 통계</h4>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div class="bg-slate-900/40 p-3 rounded-xl border border-white/5">
+                                    <span class="text-[10px] text-slate-400 font-bold block">홀수 : 짝수 비율</span>
+                                    <span id="stat-odd-even" class="text-sm font-black text-indigo-300">- : -</span>
+                                </div>
+                                <div class="bg-slate-900/40 p-3 rounded-xl border border-white/5">
+                                    <span class="text-[10px] text-slate-400 font-bold block">총합 (Sum)</span>
+                                    <span id="stat-sum" class="text-sm font-black text-indigo-300">-</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tab 2: Play & Simulation -->
+        <section id="sect-play" class="hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Left: Interactive Lotto Ticket Picker -->
+                <div class="lg:col-span-5 flex flex-col space-y-6">
+                    <div class="glass-panel p-6 rounded-3xl space-y-5">
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <span class="bg-amber-900/80 text-amber-300 text-xs font-bold px-2.5 py-1 rounded-full border border-amber-500/20 uppercase tracking-widest">Lotto Card</span>
+                                <h2 class="text-xl font-bold mt-1 text-white">마이 로또 번호 선택</h2>
+                            </div>
+                            <div class="text-right">
+                                <span id="selected-count" class="text-xs font-bold bg-indigo-600 px-2.5 py-1 rounded-full">선택: 0 / 6</span>
+                            </div>
+                        </div>
+
+                        <!-- 1-45 Numbers Selector Grid -->
+                        <div class="grid grid-cols-7 gap-1.5 md:gap-2 justify-center py-2">
+                            <!-- JS will inject buttons 1 to 45 here -->
+                            <div id="selection-grid-container" class="col-span-7 grid grid-cols-7 gap-1.5 md:gap-2"></div>
+                        </div>
+
+                        <!-- Actions for custom lotto ticket -->
+                        <div class="flex gap-2">
+                            <button onclick="randomSelect()" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 px-4 rounded-xl border border-indigo-500/30 transition-all text-xs md:text-sm flex items-center justify-center gap-1">
+                                <i class="fa-solid fa-dice"></i> 자동 번호 선택
+                            </button>
+                            <button onclick="clearSelectedNumbers()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-2.5 px-4 rounded-xl border border-white/5 transition-all text-xs md:text-sm">
+                                전체 해제
+                            </button>
+                            <button onclick="addSelectedTicket()" class="flex-1 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-black py-2.5 px-4 rounded-xl shadow-md transition-all text-xs md:text-sm flex items-center justify-center gap-1">
+                                <i class="fa-solid fa-plus"></i> 티켓 등록
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right: Purchased Tickets & Auto Loop Simulator -->
+                <div class="lg:col-span-7 flex flex-col space-y-6">
+                    
+                    <!-- Realtime Virtual Buy list -->
+                    <div class="glass-panel p-6 rounded-3xl space-y-4 flex flex-col justify-between min-h-[220px]">
+                        <div class="flex justify-between items-center">
+                            <h3 class="font-bold text-lg text-white flex items-center gap-2">
+                                <i class="fa-solid fa-list-check text-indigo-400"></i>
+                                <span>나의 구매 목록</span>
+                                <span id="ticket-list-count" class="text-xs font-semibold px-2 py-0.5 bg-slate-900 text-slate-400 rounded-full border border-white/5">0개</span>
+                            </h3>
+                            <div class="flex items-center gap-2">
+                                <button onclick="quickAddTickets(5)" class="text-xs bg-slate-800 hover:bg-slate-700 border border-white/10 text-indigo-300 font-bold px-2 py-1 rounded-lg">자동 5장 구매</button>
+                                <button onclick="clearTicketList()" class="text-xs text-red-400 hover:text-red-300 font-semibold">전체 비우기</button>
+                            </div>
+                        </div>
+
+                        <div id="ticket-list-display" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-[160px] overflow-y-auto pr-1">
+                            <!-- Rendered dynamically -->
+                            <div class="col-span-2 text-center py-6 text-slate-500 text-sm">
+                                <i class="fa-solid fa-ticket text-2xl mb-1.5 block text-slate-600"></i>
+                                구매한 티켓이 없습니다. 번호를 직접 선택하여 등록하거나 '자동 5장 구매'를 눌러보세요!
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Extreme Simulator (Hyper Simulation Console) -->
+                    <div class="glass-panel p-6 rounded-3xl space-y-5">
+                        <div>
+                            <span class="bg-red-900/80 text-red-300 text-xs font-bold px-2.5 py-1 rounded-full border border-red-500/20 uppercase tracking-widest">Ultra-Speed Simulator</span>
+                            <h2 class="text-xl font-bold mt-1 text-white">무한 자동 추첨 시뮬레이터</h2>
+                            <p class="text-xs text-slate-400 mt-1">등록된 나의 구매 목록으로 실제 1등에 당첨될 때까지 또는 목표 횟수만큼 초고속으로 추첨을 시뮬레이션합니다.</p>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                                <label class="text-xs font-bold text-slate-400 block mb-1">시뮬레이션 조건 설정</label>
+                                <select id="sim-target-type" class="w-full bg-slate-900 border border-white/10 text-slate-200 text-xs rounded-xl p-3 focus:outline-none focus:border-indigo-500">
+                                    <option value="1">실제 로또 1등 당첨시까지 (최대 100만 회)</option>
+                                    <option value="2">실제 로또 2등 이상 당첨시까지</option>
+                                    <option value="3">실제 로또 3등 이상 당첨시까지</option>
+                                    <option value="1000">딱 1,000회 자동 추첨</option>
+                                    <option value="10000" selected>딱 10,000회 자동 추첨</option>
+                                    <option value="100000">딱 100,000회 자동 추첨</option>
+                                </select>
+                            </div>
+                            <div class="sm:col-span-2 flex items-end gap-2">
+                                <button id="btn-start-simulation" onclick="toggleSimulation()" class="flex-1 bg-gradient-to-r from-red-500 to-pink-600 hover:from-red-400 hover:to-pink-500 text-white font-black py-3 px-6 rounded-xl shadow-lg hover:shadow-red-500/20 transition-all flex items-center justify-center gap-1.5 text-sm md:text-base">
+                                    <i id="sim-icon" class="fa-solid fa-bolt"></i> <span id="sim-btn-text">시뮬레이션 전격 가동</span>
+                                </button>
+                                <button onclick="resetSimulationStats()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-3 px-4 rounded-xl border border-white/5 transition-all text-sm">
+                                    통계 초기화
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Realtime Report Dashboard -->
+                        <div id="simulation-report-panel" class="bg-slate-950/70 border border-white/5 rounded-2xl p-5 space-y-4">
+                            <div class="flex justify-between items-center pb-2 border-b border-white/5">
+                                <div class="flex items-center gap-2">
+                                    <span class="inline-block w-2.5 h-2.5 bg-green-500 rounded-full animate-ping" id="sim-indicator-dot" style="display: none;"></span>
+                                    <span class="text-xs font-bold text-slate-300">실시간 누적 리포트</span>
+                                </div>
+                                <span id="sim-total-count" class="text-sm font-black text-yellow-300">총 0회 추첨 완료</span>
+                            </div>
+
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+                                <div class="bg-white/5 p-2 rounded-xl border border-white/5">
+                                    <span class="text-[10px] text-slate-400 font-bold block">가상 투자 금액</span>
+                                    <span id="sim-stat-spent" class="text-sm font-black text-slate-100">0 원</span>
+                                </div>
+                                <div class="bg-white/5 p-2 rounded-xl border border-white/5">
+                                    <span class="text-[10px] text-slate-400 font-bold block">총 당첨 금액</span>
+                                    <span id="sim-stat-won" class="text-sm font-black text-emerald-400">0 원</span>
+                                </div>
+                                <div class="bg-white/5 p-2 rounded-xl border border-white/5">
+                                    <span class="text-[10px] text-slate-400 font-bold block">수익률 (ROI)</span>
+                                    <span id="sim-stat-roi" class="text-sm font-black text-orange-400">0.00%</span>
+                                </div>
+                                <div class="bg-white/5 p-2 rounded-xl border border-white/5">
+                                    <span class="text-[10px] text-slate-400 font-bold block">수수료/기부액</span>
+                                    <span id="sim-stat-donation" class="text-sm font-black text-sky-400">0 원</span>
+                                </div>
+                            </div>
+
+                            <div class="pt-2">
+                                <span class="text-[11px] font-bold text-slate-400 block mb-2">당첨 등수 분포도</span>
+                                <div class="grid grid-cols-5 gap-1 text-center">
+                                    <div class="bg-yellow-900/20 p-2 rounded-lg border border-yellow-500/20">
+                                        <span class="text-[9px] text-yellow-400 font-extrabold block">1등</span>
+                                        <span id="cnt-rank-1" class="text-sm font-black text-white">0</span>
+                                    </div>
+                                    <div class="bg-blue-900/20 p-2 rounded-lg border border-blue-500/20">
+                                        <span class="text-[9px] text-blue-400 font-extrabold block">2등</span>
+                                        <span id="cnt-rank-2" class="text-sm font-black text-white">0</span>
+                                    </div>
+                                    <div class="bg-purple-900/20 p-2 rounded-lg border border-purple-500/20">
+                                        <span class="text-[9px] text-purple-400 font-extrabold block">3등</span>
+                                        <span id="cnt-rank-3" class="text-sm font-black text-white">0</span>
+                                    </div>
+                                    <div class="bg-teal-900/20 p-2 rounded-lg border border-teal-500/20">
+                                        <span class="text-[9px] text-teal-400 font-extrabold block">4등</span>
+                                        <span id="cnt-rank-4" class="text-sm font-black text-white">0</span>
+                                    </div>
+                                    <div class="bg-slate-800/55 p-2 rounded-lg border border-white/5">
+                                        <span class="text-[9px] text-slate-400 font-extrabold block">5등</span>
+                                        <span id="cnt-rank-5" class="text-sm font-black text-white">0</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tab 3: Statistics & Analytics -->
+        <section id="sect-stats" class="hidden space-y-6">
+            <div class="glass-panel p-6 rounded-3xl space-y-6">
+                <div>
+                    <span class="bg-indigo-900/80 text-indigo-300 text-xs font-bold px-2.5 py-1 rounded-full border border-indigo-500/20 uppercase tracking-widest">Big Data Analytics</span>
+                    <h2 class="text-xl font-bold mt-1 text-white">누적 출현 번호 빈도수 통계</h2>
+                    <p class="text-xs text-slate-400 mt-1">이 브라우저 세션 동안 추첨된 모든 번호의 통계적 빈도수를 실시간 차트로 시각화합니다.</p>
+                </div>
+
+                <!-- Simple JS visual bar charts -->
+                <div class="bg-slate-900/40 p-5 rounded-2xl border border-white/5 space-y-6">
+                    <div class="flex flex-wrap justify-between items-center gap-2">
+                        <span class="text-sm font-bold text-slate-300">번호별 누적 출현율 (1번 ~ 45번)</span>
+                        <div class="flex items-center gap-3 text-xs text-slate-400 font-semibold">
+                            <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full bg-lottoYellow"></span> 1~10</span>
+                            <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full bg-lottoBlue"></span> 11~20</span>
+                            <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full bg-lottoRed"></span> 21~30</span>
+                            <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full bg-lottoGrey"></span> 31~40</span>
+                            <span class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-full bg-lottoGreen"></span> 41~45</span>
+                        </div>
+                    </div>
+
+                    <!-- Frequency bar chart wrapper -->
+                    <div id="stats-freq-chart-container" class="grid grid-cols-5 sm:grid-cols-9 md:grid-cols-15 gap-2.5 select-none pt-4">
+                        <!-- Rendered by JS dynamically: 45 individual small vertical bars -->
+                        <div class="text-center py-20 col-span-full text-slate-500 text-sm">
+                            <i class="fa-solid fa-chart-column text-4xl mb-2.5 block text-slate-600"></i>
+                            데이터가 부족합니다. 추첨 시뮬레이션을 돌려 번호를 출현시켜주세요!
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Deep numerical analytics -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <!-- Column 1: Hot / Cold numbers -->
+                    <div class="bg-slate-900/40 p-5 rounded-2xl border border-white/5 space-y-3">
+                        <h4 class="text-sm font-extrabold text-white flex items-center gap-2">
+                            <i class="fa-solid fa-fire text-amber-500"></i> 가장 많이 나온 수 (HOT)
+                        </h4>
+                        <div id="stat-hot-numbers" class="flex flex-wrap gap-2.5 py-1">
+                            <span class="text-xs text-slate-500">분석 데이터 부족</span>
+                        </div>
+                    </div>
+                    <!-- Column 2: Cold numbers -->
+                    <div class="bg-slate-900/40 p-5 rounded-2xl border border-white/5 space-y-3">
+                        <h4 class="text-sm font-extrabold text-white flex items-center gap-2">
+                            <i class="fa-solid fa-snowflake text-sky-400"></i> 가장 적게 나온 수 (COLD)
+                        </h4>
+                        <div id="stat-cold-numbers" class="flex flex-wrap gap-2.5 py-1">
+                            <span class="text-xs text-slate-500">분석 데이터 부족</span>
+                        </div>
+                    </div>
+                    <!-- Column 3: Advanced patterns -->
+                    <div class="bg-slate-900/40 p-5 rounded-2xl border border-white/5 space-y-3">
+                        <h4 class="text-sm font-extrabold text-white flex items-center gap-2">
+                            <i class="fa-solid fa-calculator text-indigo-400"></i> 홀짝/총합 분석
+                        </h4>
+                        <div class="space-y-2 text-xs text-slate-300">
+                            <div class="flex justify-between py-1 border-b border-white/5">
+                                <span>전체 홀수 개수</span>
+                                <span id="stat-total-odd" class="font-bold text-slate-100">0</span>
+                            </div>
+                            <div class="flex justify-between py-1 border-b border-white/5">
+                                <span>전체 짝수 개수</span>
+                                <span id="stat-total-even" class="font-bold text-slate-100">0</span>
+                            </div>
+                            <div class="flex justify-between py-1 border-b border-white/5">
+                                <span>홀짝 황금비율 (3:3) 비율</span>
+                                <span id="stat-total-golden-ratio" class="font-bold text-green-400">0%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="w-full text-center py-6 text-xs text-slate-500 border-t border-white/5 bg-slate-950/40 mt-10">
+        <p class="mb-1">본 프로그램은 가상의 무작위 난수 생성기를 활용한 로또 시뮬레이터입니다. 실제 복권 당첨과는 무관합니다.</p>
+        <p>&copy; 2026 Lotto Simulator Studio. All Rights Reserved.</p>
+    </footer>
+
+    <!-- Logic Script -->
+    <script>
+        // State variables
+        let currentRound = 1234;
+        let selectedNumbers = [];
+        let purchasedTickets = [];
+        let drawHistory = [];
+        let globalFrequency = Array(46).fill(0); // 1-45 counts
+        let totalDrawnTimes = 0;
+        
+        // Simulation counters
+        let isSimulating = false;
+        let simIntervalId = null;
+        let simCountTotal = 0;
+        let simSpentAmount = 0;
+        let simWonAmount = 0;
+        let simRankCounts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+
+        // Ball animation physics on HTML Canvas inside Drum
+        const canvas = document.getElementById('physics-canvas');
+        const ctx = canvas.getContext('2d');
+        let ballsArray = [];
+        let physicsAnimationId = null;
+
+        class PhysicsBall {
+            constructor(number) {
+                this.number = number;
+                this.radius = 11;
+                this.x = Math.random() * (canvas.width - this.radius * 4) + this.radius * 2;
+                this.y = Math.random() * (canvas.height - this.radius * 4) + this.radius * 2;
+                this.vx = (Math.random() - 0.5) * 6;
+                this.vy = (Math.random() - 0.5) * 6;
+                this.color = getBallColorHex(number);
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+
+                // Center coordinates of the circular drum container
+                const cx = canvas.width / 2;
+                const cy = canvas.height / 2;
+                const maxDist = canvas.width / 2 - this.radius - 4; // Margin for wall thickness
+
+                // Distance from center
+                const dx = this.x - cx;
+                const dy = this.y - cy;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+
+                if (dist > maxDist) {
+                    // Normalize direction vector from center
+                    const nx = dx / dist;
+                    const ny = dy / dist;
+
+                    // Push ball back inside the container boundary
+                    this.x = cx + nx * maxDist;
+                    this.y = cy + ny * maxDist;
+
+                    // Reflect velocity vector across collision normal
+                    const dot = this.vx * nx + this.vy * ny;
+                    this.vx = this.vx - 2 * dot * nx;
+                    this.vy = this.vy - 2 * dot * ny;
+
+                    // Add slight random scatter & speed maintenance
+                    this.vx += (Math.random() - 0.5) * 0.4;
+                    this.vy += (Math.random() - 0.5) * 0.4;
+                }
+            }
+            draw() {
+                // Drawing 3D spheres
+                ctx.beginPath();
+                let gradient = ctx.createRadialGradient(
+                    this.x - this.radius * 0.3, 
+                    this.y - this.radius * 0.3, 
+                    this.radius * 0.1, 
+                    this.x, 
+                    this.y, 
+                    this.radius
+                );
+                gradient.addColorStop(0, '#ffffff');
+                gradient.addColorStop(0.2, this.color.light);
+                gradient.addColorStop(1, this.color.dark);
+                
+                ctx.fillStyle = gradient;
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.closePath();
+
+                // Numbers text inside ball
+                ctx.beginPath();
+                ctx.fillStyle = this.color.text;
+                ctx.font = 'bold 8px Pretendard, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(this.number, this.x, this.y + 0.5);
+                ctx.closePath();
+            }
+        }
+
+        function getBallColorHex(num) {
+            if (num <= 10) return { light: '#ffeb3b', dark: '#f57f17', text: '#3e2723' }; // Yellow
+            if (num <= 20) return { light: '#64b5f6', dark: '#0d47a1', text: '#ffffff' }; // Blue
+            if (num <= 30) return { light: '#e57373', dark: '#b71c1c', text: '#ffffff' }; // Red
+            if (num <= 40) return { light: '#e0e0e0', dark: '#424242', text: '#ffffff' }; // Grey
+            return { light: '#81c784', dark: '#1b5e20', text: '#ffffff' }; // Green
+        }
+
+        function initPhysicsBalls() {
+            ballsArray = [];
+            for (let i = 1; i <= 45; i++) {
+                ballsArray.push(new PhysicsBall(i));
+            }
+        }
+
+        function updatePhysicsLoop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ballsArray.forEach(ball => {
+                ball.update();
+                ball.draw();
+            });
+            physicsAnimationId = requestAnimationFrame(updatePhysicsLoop);
+        }
+
+        function startPhysicsAnimation() {
+            if (physicsAnimationId) cancelAnimationFrame(physicsAnimationId);
+            initPhysicsBalls();
+            updatePhysicsLoop();
+        }
+
+        function stopPhysicsAnimation() {
+            if (physicsAnimationId) {
+                cancelAnimationFrame(physicsAnimationId);
+                physicsAnimationId = null;
+            }
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+
+        // Initialize App
+        window.addEventListener('DOMContentLoaded', () => {
+            initSelectionGrid();
+            updateCurrentRoundUI();
+            resetDrawBoard();
+            // Load interactive balls instantly for elegant aesthetic
+            initPhysicsBalls();
+            ballsArray.forEach(ball => ball.draw());
+        });
+
+        // Tabs management
+        function switchTab(tabName) {
+            document.getElementById('sect-draw').classList.add('hidden');
+            document.getElementById('sect-play').classList.add('hidden');
+            document.getElementById('sect-stats').classList.add('hidden');
+
+            document.getElementById('tab-draw').className = 'px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-all flex items-center gap-1.5';
+            document.getElementById('tab-play').className = 'px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-all flex items-center gap-1.5';
+            document.getElementById('tab-stats').className = 'px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-all flex items-center gap-1.5';
+
+            if (tabName === 'draw') {
+                document.getElementById('sect-draw').classList.remove('hidden');
+                document.getElementById('tab-draw').className = 'px-3 py-1.5 rounded-lg text-indigo-400 bg-white/10 transition-all flex items-center gap-1.5';
+            } else if (tabName === 'play') {
+                document.getElementById('sect-play').classList.remove('hidden');
+                document.getElementById('tab-play').className = 'px-3 py-1.5 rounded-lg text-indigo-400 bg-white/10 transition-all flex items-center gap-1.5';
+            } else if (tabName === 'stats') {
+                document.getElementById('sect-stats').classList.remove('hidden');
+                document.getElementById('tab-stats').className = 'px-3 py-1.5 rounded-lg text-indigo-400 bg-white/10 transition-all flex items-center gap-1.5';
+                renderStatisticsTab();
+            }
+        }
+
+        // Initialize drawing selector grid (1-45 numbers)
+        function initSelectionGrid() {
+            const container = document.getElementById('selection-grid-container');
+            container.innerHTML = '';
+            for (let i = 1; i <= 45; i++) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.innerText = i;
+                btn.id = `select-ball-${i}`;
+                
+                // Coloring class
+                let colorClass = 'text-lottoYellow border-lottoYellow/20 hover:bg-lottoYellow/10';
+                if (i > 10 && i <= 20) colorClass = 'text-lottoBlue border-lottoBlue/20 hover:bg-lottoBlue/10';
+                if (i > 20 && i <= 30) colorClass = 'text-lottoRed border-lottoRed/20 hover:bg-lottoRed/10';
+                if (i > 30 && i <= 40) colorClass = 'text-lottoGrey border-lottoGrey/20 hover:bg-lottoGrey/10';
+                if (i > 40) colorClass = 'text-lottoGreen border-lottoGreen/20 hover:bg-lottoGreen/10';
+
+                btn.className = `select-ball-btn flex items-center justify-center h-10 w-10 md:h-11 md:w-11 rounded-full border-2 bg-slate-900/60 font-black text-xs md:text-sm ${colorClass}`;
+                btn.onclick = () => toggleNumberSelection(i);
+                container.appendChild(btn);
+            }
+        }
+
+        function toggleNumberSelection(num) {
+            const index = selectedNumbers.indexOf(num);
+            if (index > -1) {
+                selectedNumbers.splice(index, 1);
+                removeSelectedStyle(num);
+            } else {
+                if (selectedNumbers.length >= 6) {
+                    alert('로또 번호는 최대 6개까지 선택할 수 있습니다.');
+                    return;
+                }
+                selectedNumbers.push(num);
+                addSelectedStyle(num);
+            }
+            updateSelectedCountUI();
+        }
+
+        function addSelectedStyle(num) {
+            const btn = document.getElementById(`select-ball-${num}`);
+            if (!btn) return;
+            btn.classList.add('selected');
+            if (num <= 10) btn.className = 'select-ball-btn flex items-center justify-center h-10 w-10 md:h-11 md:w-11 rounded-full border-2 bg-gradient-to-br from-yellow-300 to-amber-500 text-slate-950 font-black text-xs md:text-sm selected text-slate-950 border-yellow-400';
+            else if (num <= 20) btn.className = 'select-ball-btn flex items-center justify-center h-10 w-10 md:h-11 md:w-11 rounded-full border-2 bg-gradient-to-br from-blue-300 to-indigo-600 text-white font-black text-xs md:text-sm selected border-blue-400';
+            else if (num <= 30) btn.className = 'select-ball-btn flex items-center justify-center h-10 w-10 md:h-11 md:w-11 rounded-full border-2 bg-gradient-to-br from-red-400 to-rose-600 text-white font-black text-xs md:text-sm selected border-red-400';
+            else if (num <= 40) btn.className = 'select-ball-btn flex items-center justify-center h-10 w-10 md:h-11 md:w-11 rounded-full border-2 bg-gradient-to-br from-slate-300 to-slate-600 text-white font-black text-xs md:text-sm selected border-slate-400';
+            else btn.className = 'select-ball-btn flex items-center justify-center h-10 w-10 md:h-11 md:w-11 rounded-full border-2 bg-gradient-to-br from-emerald-400 to-green-600 text-white font-black text-xs md:text-sm selected border-emerald-400';
+        }
+
+        function removeSelectedStyle(num) {
+            const btn = document.getElementById(`select-ball-${num}`);
+            if (!btn) return;
+            btn.classList.remove('selected');
+            
+            let colorClass = 'text-lottoYellow border-lottoYellow/20 hover:bg-lottoYellow/10';
+            if (num > 10 && num <= 20) colorClass = 'text-lottoBlue border-lottoBlue/20 hover:bg-lottoBlue/10';
+            if (num > 20 && num <= 30) colorClass = 'text-lottoRed border-lottoRed/20 hover:bg-lottoRed/10';
+            if (num > 30 && num <= 40) colorClass = 'text-lottoGrey border-lottoGrey/20 hover:bg-lottoGrey/10';
+            if (num > 40) colorClass = 'text-lottoGreen border-lottoGreen/20 hover:bg-lottoGreen/10';
+
+            btn.className = `select-ball-btn flex items-center justify-center h-10 w-10 md:h-11 md:w-11 rounded-full border-2 bg-slate-900/60 font-black text-xs md:text-sm ${colorClass}`;
+        }
+
+        function updateSelectedCountUI() {
+            document.getElementById('selected-count').innerText = `선택: ${selectedNumbers.length} / 6`;
+        }
+
+        function clearSelectedNumbers() {
+            selectedNumbers.forEach(num => removeSelectedStyle(num));
+            selectedNumbers = [];
+            updateSelectedCountUI();
+        }
+
+        function randomSelect() {
+            clearSelectedNumbers();
+            let arr = [];
+            while(arr.length < 6) {
+                let r = Math.floor(Math.random() * 45) + 1;
+                if(!arr.includes(r)) arr.push(r);
+            }
+            arr.sort((a,b)=>a-b);
+            arr.forEach(num => toggleNumberSelection(num));
+        }
+
+        function updateCurrentRoundUI() {
+            document.getElementById('current-round-text').innerText = `제 ${currentRound} 회 (가상)`;
+        }
+
+        // Add user selection to purchased list
+        function addSelectedTicket() {
+            if (selectedNumbers.length < 6) {
+                alert('로또 번호를 정확히 6개 모두 선택해 주십시오.');
+                return;
+            }
+            const sorted = [...selectedNumbers].sort((a,b)=>a-b);
+            purchasedTickets.push({
+                numbers: sorted,
+                type: '수동'
+            });
+            clearSelectedNumbers();
+            renderTicketList();
+        }
+
+        function quickAddTickets(count = 5) {
+            for (let t = 0; t < count; t++) {
+                let arr = [];
+                while(arr.length < 6) {
+                    let r = Math.floor(Math.random() * 45) + 1;
+                    if(!arr.includes(r)) arr.push(r);
+                }
+                arr.sort((a,b)=>a-b);
+                purchasedTickets.push({
+                    numbers: arr,
+                    type: '자동'
+                });
+            }
+            renderTicketList();
+        }
+
+        function clearTicketList() {
+            purchasedTickets = [];
+            renderTicketList();
+        }
+
+        function renderTicketList() {
+            const listContainer = document.getElementById('ticket-list-display');
+            document.getElementById('ticket-list-count').innerText = `${purchasedTickets.length}개`;
+            
+            if (purchasedTickets.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="col-span-2 text-center py-6 text-slate-500 text-sm">
+                        <i class="fa-solid fa-ticket text-2xl mb-1.5 block text-slate-600"></i>
+                        구매한 티켓이 없습니다. 번호를 직접 선택하여 등록하거나 '자동 5장 구매'를 눌러보세요!
+                    </div>
+                `;
+                return;
+            }
+
+            listContainer.innerHTML = '';
+            purchasedTickets.forEach((ticket, idx) => {
+                const ticketDiv = document.createElement('div');
+                ticketDiv.className = 'bg-slate-900/80 p-3 rounded-xl border border-white/5 flex items-center justify-between text-xs transition-all hover:border-slate-700';
+                
+                let typeBadge = `<span class="px-1.5 py-0.5 bg-indigo-900/80 border border-indigo-500/30 text-indigo-300 font-bold rounded mr-1.5">${ticket.type}</span>`;
+                if(ticket.type === '자동') {
+                    typeBadge = `<span class="px-1.5 py-0.5 bg-emerald-900/80 border border-emerald-500/30 text-emerald-300 font-bold rounded mr-1.5">자동</span>`;
+                }
+
+                // Render micro balls inside tickets
+                let ballMarkup = ticket.numbers.map(n => {
+                    let c = 'ball-yellow';
+                    if(n > 10 && n <= 20) c = 'ball-blue';
+                    if(n > 20 && n <= 30) c = 'ball-red';
+                    if(n > 30 && n <= 40) c = 'ball-grey';
+                    if(n > 40) c = 'ball-green';
+                    return `<span class="inline-flex h-5 w-5 rounded-full items-center justify-center font-extrabold ${c} text-[9px] scale-100 shadow-sm">${n}</span>`;
+                }).join(' ');
+
+                ticketDiv.innerHTML = `
+                    <div class="flex items-center">
+                        ${typeBadge}
+                        <div class="flex gap-1 items-center">
+                            ${ballMarkup}
+                        </div>
+                    </div>
+                    <button onclick="removeTicket(${idx})" class="text-slate-500 hover:text-red-400 transition-all ml-2"><i class="fa-regular fa-trash-can"></i></button>
+                `;
+                listContainer.appendChild(ticketDiv);
+            });
+        }
+
+        function removeTicket(idx) {
+            purchasedTickets.splice(idx, 1);
+            renderTicketList();
+        }
+
+        // Pure mathematical generation of Lotto numbers
+        function generateLottoDraw() {
+            let winNums = [];
+            while(winNums.length < 6) {
+                let r = Math.floor(Math.random() * 45) + 1;
+                if(!winNums.includes(r)) winNums.push(r);
+            }
+            winNums.sort((a,b)=>a-b);
+            
+            let bonusNum;
+            do {
+                bonusNum = Math.floor(Math.random() * 45) + 1;
+            } while(winNums.includes(bonusNum));
+
+            return { main: winNums, bonus: bonusNum };
+        }
+
+        // Visual Simulator drawing action
+        let drawTimeoutIds = [];
+        let drawingInProgress = false;
+
+        function startDrawingProcess() {
+            if (drawingInProgress) return;
+            
+            drawingInProgress = true;
+            document.getElementById('btn-start-draw').disabled = true;
+            document.getElementById('btn-start-draw').classList.add('opacity-50');
+            document.getElementById('machine-placeholder').classList.add('opacity-0');
+            document.getElementById('drum-spinner').style.display = 'block';
+
+            // Start bounding ball physics animation
+            startPhysicsAnimation();
+
+            // Clear display
+            const ballsDisplay = document.getElementById('balls-display-container');
+            ballsDisplay.innerHTML = `
+                <div class="flex items-center gap-1.5 text-slate-400 text-xs animate-pulse">
+                    <i class="fa-solid fa-spinner animate-spin"></i>
+                    <span>공을 힘차게 섞고 있는 중입니다...</span>
+                </div>
+            `;
+
+            const fullDraw = generateLottoDraw();
+
+            // Store in frequency records
+            fullDraw.main.forEach(n => {
+                globalFrequency[n]++;
+            });
+            globalFrequency[fullDraw.bonus]++;
+            totalDrawnTimes++;
+
+            drawTimeoutIds = [];
+            
+            // Release balls one by one
+            for (let i = 0; i < 7; i++) {
+                const isBonus = (i === 6);
+                const delay = 1500 + (i * 1200); // realistic rolling output
+
+                let tid = setTimeout(() => {
+                    if (i === 0) ballsDisplay.innerHTML = ''; // Clear initial loading message
+                    
+                    const num = isBonus ? fullDraw.bonus : fullDraw.main[i];
+                    
+                    // Create beautiful lotto ball DOM element
+                    const ballDiv = document.createElement('div');
+                    let bgClass = 'ball-yellow';
+                    if (num > 10 && num <= 20) bgClass = 'ball-blue';
+                    if (num > 20 && num <= 30) bgClass = 'ball-red';
+                    if (num > 30 && num <= 40) bgClass = 'ball-grey';
+                    if (num > 40) bgClass = 'ball-green';
+
+                    ballDiv.className = `lotto-ball h-12 w-12 md:h-14 md:w-14 text-sm md:text-base ${bgClass}`;
+                    ballDiv.innerText = num;
+
+                    if (isBonus) {
+                        const plusSign = document.createElement('span');
+                        plusSign.innerText = '+';
+                        plusSign.className = 'text-white text-lg font-bold mx-1.5 animate-pulse';
+                        ballsDisplay.appendChild(plusSign);
+
+                        const bonusLabel = document.createElement('div');
+                        bonusLabel.className = 'flex flex-col items-center';
+                        bonusLabel.appendChild(ballDiv);
+                        const labelText = document.createElement('span');
+                        labelText.innerText = '보너스';
+                        labelText.className = 'text-[9px] font-bold text-yellow-300 mt-1';
+                        bonusLabel.appendChild(labelText);
+                        ballsDisplay.appendChild(bonusLabel);
+                    } else {
+                        ballsDisplay.appendChild(ballDiv);
+                    }
+
+                    // Trigger smooth entrance animation
+                    setTimeout(() => ballDiv.classList.add('show'), 50);
+
+                    // If final ball (Bonus) is drawn, finalize drawing
+                    if (isBonus) {
+                        finalizeDrawing(fullDraw);
+                    }
+                }, delay);
+                drawTimeoutIds.push(tid);
+            }
+        }
+
+        function finalizeDrawing(drawObj) {
+            drawingInProgress = false;
+            document.getElementById('btn-start-draw').disabled = false;
+            document.getElementById('btn-start-draw').classList.remove('opacity-50');
+            document.getElementById('drum-spinner').style.display = 'none';
+            stopPhysicsAnimation();
+
+            // Flash visual drum
+            initPhysicsBalls();
+            ballsArray.forEach(ball => ball.draw());
+
+            // Add to history
+            drawHistory.unshift({
+                round: currentRound,
+                main: drawObj.main,
+                bonus: drawObj.bonus,
+                timestamp: new Date().toLocaleTimeString('ko-KR', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })
+            });
+
+            currentRound++;
+            updateCurrentRoundUI();
+            renderHistoryList();
+            updateMiniStats(drawObj);
+
+            // Confetti effect!
+            confetti({
+                particleCount: 80,
+                spread: 60,
+                origin: { y: 0.8 },
+                colors: ['#fbc02d', '#1976d2', '#d32f2f', '#757575', '#388e3c']
+            });
+        }
+
+        function multiDraw(times) {
+            if(drawingInProgress) {
+                alert('진행 중인 일반 추첨이 완료된 후 사용해주세요.');
+                return;
+            }
+            
+            // Loop drawing instantly
+            for (let t = 0; t < times; t++) {
+                const drawObj = generateLottoDraw();
+                
+                // Frequency
+                drawObj.main.forEach(n => globalFrequency[n]++);
+                globalFrequency[drawObj.bonus]++;
+                totalDrawnTimes++;
+
+                drawHistory.unshift({
+                    round: currentRound,
+                    main: drawObj.main,
+                    bonus: drawObj.bonus,
+                    timestamp: new Date().toLocaleTimeString('ko-KR', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })
+                });
+                currentRound++;
+            }
+
+            updateCurrentRoundUI();
+            renderHistoryList();
+            
+            // Render last draw visually on board
+            const lastHistory = drawHistory[0];
+            const ballsDisplay = document.getElementById('balls-display-container');
+            ballsDisplay.innerHTML = '';
+            
+            lastHistory.main.forEach(num => {
+                const ball = document.createElement('div');
+                let bgClass = 'ball-yellow';
+                if (num > 10 && num <= 20) bgClass = 'ball-blue';
+                if (num > 20 && num <= 30) bgClass = 'ball-red';
+                if (num > 30 && num <= 40) bgClass = 'ball-grey';
+                if (num > 40) bgClass = 'ball-green';
+                ball.className = `lotto-ball show h-12 w-12 md:h-14 md:w-14 text-sm md:text-base ${bgClass}`;
+                ball.innerText = num;
+                ballsDisplay.appendChild(ball);
+            });
+
+            // Bonus
+            const plusSign = document.createElement('span');
+            plusSign.innerText = '+';
+            plusSign.className = 'text-white text-lg font-bold mx-1.5 animate-pulse';
+            ballsDisplay.appendChild(plusSign);
+
+            const bonusLabel = document.createElement('div');
+            bonusLabel.className = 'flex flex-col items-center';
+            const bBall = document.createElement('div');
+            let bBg = 'ball-yellow';
+            const bNum = lastHistory.bonus;
+            if (bNum > 10 && bNum <= 20) bBg = 'ball-blue';
+            if (bNum > 20 && bNum <= 30) bBg = 'ball-red';
+            if (bNum > 30 && bNum <= 40) bBg = 'ball-grey';
+            if (bNum > 40) bBg = 'ball-green';
+            bBall.className = `lotto-ball show h-12 w-12 md:h-14 md:w-14 text-sm md:text-base ${bBg}`;
+            bBall.innerText = bNum;
+            bonusLabel.appendChild(bBall);
+            
+            const labelText = document.createElement('span');
+            labelText.innerText = '보너스';
+            labelText.className = 'text-[9px] font-bold text-yellow-300 mt-1';
+            bonusLabel.appendChild(labelText);
+            ballsDisplay.appendChild(bonusLabel);
+
+            updateMiniStats(lastHistory);
+
+            confetti({
+                particleCount: 50,
+                spread: 40,
+                origin: { y: 0.8 }
+            });
+        }
+
+        function resetDrawBoard() {
+            // Cancel drawing if running
+            drawTimeoutIds.forEach(id => clearTimeout(id));
+            drawingInProgress = false;
+            
+            document.getElementById('btn-start-draw').disabled = false;
+            document.getElementById('btn-start-draw').classList.remove('opacity-50');
+            document.getElementById('drum-spinner').style.display = 'none';
+            document.getElementById('machine-placeholder').classList.remove('opacity-0');
+            stopPhysicsAnimation();
+
+            const ballsDisplay = document.getElementById('balls-display-container');
+            ballsDisplay.innerHTML = `
+                <div class="text-slate-400 font-medium text-sm flex flex-col items-center gap-1 py-2">
+                    <span class="inline-block px-3 py-1 bg-white/5 rounded-full border border-white/5 animate-pulse text-xs">추첨 대기 중...</span>
+                </div>
+            `;
+            initPhysicsBalls();
+            ballsArray.forEach(ball => ball.draw());
+        }
+
+        function renderHistoryList() {
+            const list = document.getElementById('draw-history-list');
+            if (drawHistory.length === 0) {
+                list.innerHTML = `
+                    <div class="text-center py-10 text-slate-500 text-sm">
+                        <i class="fa-solid fa-box-open text-3xl mb-2 block text-slate-600"></i>
+                        추첨 내역이 존재하지 않습니다.<br>추첨 개시 버튼을 클릭해 주세요!
+                    </div>
+                `;
+                return;
+            }
+
+            list.innerHTML = '';
+            drawHistory.forEach((h, idx) => {
+                const item = document.createElement('div');
+                item.className = 'bg-slate-900/50 p-3 rounded-2xl border border-white/5 text-xs transition-all hover:bg-slate-900/80';
+                
+                const ballsMarkup = h.main.map(num => {
+                    let c = 'ball-yellow';
+                    if (num > 10 && num <= 20) c = 'ball-blue';
+                    if (num > 20 && num <= 30) c = 'ball-red';
+                    if (num > 30 && num <= 40) c = 'ball-grey';
+                    if (num > 40) c = 'ball-green';
+                    return `<span class="inline-flex h-5 w-5 rounded-full items-center justify-center font-extrabold ${c} text-[9px] shadow-sm">${num}</span>`;
+                }).join(' ');
+
+                let bC = 'ball-yellow';
+                if (h.bonus > 10 && h.bonus <= 20) bC = 'ball-blue';
+                if (h.bonus > 20 && h.bonus <= 30) bC = 'ball-red';
+                if (h.bonus > 30 && h.bonus <= 40) bC = 'ball-grey';
+                if (h.bonus > 40) bC = 'ball-green';
+                const bonusMarkup = `<span class="inline-flex h-5 w-5 rounded-full items-center justify-center font-extrabold ${bC} text-[9px] shadow-sm">${h.bonus}</span>`;
+
+                item.innerHTML = `
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span class="font-bold text-slate-300">제 ${h.round} 회 <span class="text-[10px] text-slate-500 font-normal">(${h.timestamp})</span></span>
+                        <button onclick="removeHistoryItem(${idx})" class="text-slate-600 hover:text-red-400"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                    <div class="flex items-center gap-1 flex-wrap">
+                        ${ballsMarkup}
+                        <span class="text-slate-600 font-bold mx-0.5 text-[10px]">+</span>
+                        ${bonusMarkup}
+                    </div>
+                `;
+                list.appendChild(item);
+            });
+        }
+
+        function removeHistoryItem(idx) {
+            drawHistory.splice(idx, 1);
+            renderHistoryList();
+        }
+
+        function clearHistory() {
+            drawHistory = [];
+            renderHistoryList();
+            document.getElementById('stat-odd-even').innerText = '- : -';
+            document.getElementById('stat-sum').innerText = '-';
+        }
+
+        function updateMiniStats(drawObj) {
+            let odds = drawObj.main.filter(n => n % 2 !== 0).length;
+            let evens = 6 - odds;
+            document.getElementById('stat-odd-even').innerText = `${odds} : ${evens}`;
+
+            let sum = drawObj.main.reduce((a,b)=>a+b, 0);
+            document.getElementById('stat-sum').innerText = sum;
+        }
+
+        // --- Tab 2: Hyper Simulator Core Loop ---
+        function toggleSimulation() {
+            if (isSimulating) {
+                stopSimulation();
+            } else {
+                startSimulation();
+            }
+        }
+
+        function startSimulation() {
+            if (purchasedTickets.length === 0) {
+                alert('최소 1개 이상의 티켓이 구매 목록에 등록되어 있어야 합니다.');
+                return;
+            }
+
+            const targetSelect = document.getElementById('sim-target-type');
+            const mode = targetSelect.value; // '1', '2', '3', '1000', '10000', '100000'
+
+            isSimulating = true;
+            document.getElementById('sim-btn-text').innerText = '시뮬레이션 일시정지';
+            document.getElementById('sim-icon').className = 'fa-solid fa-pause animate-pulse';
+            document.getElementById('btn-start-simulation').className = 'flex-1 bg-gradient-to-r from-yellow-500 to-amber-600 hover:from-yellow-400 hover:to-amber-500 text-slate-900 font-black py-3 px-6 rounded-xl shadow-lg transition-all flex items-center justify-center gap-1.5 text-sm md:text-base';
+            document.getElementById('sim-indicator-dot').style.display = 'inline-block';
+            
+            let batchSize = 100; // Multi-thread drawing per interval iteration
+            let drawsCountThisSession = 0;
+
+            const runStep = () => {
+                if (!isSimulating) return;
+
+                for (let b = 0; b < batchSize; b++) {
+                    const simulatedDraw = generateLottoDraw();
+                    simCountTotal++;
+                    drawsCountThisSession++;
+
+                    // Frequency tracking
+                    simulatedDraw.main.forEach(n => globalFrequency[n]++);
+                    globalFrequency[simulatedDraw.bonus]++;
+                    totalDrawnTimes++;
+
+                    // Match ticket lists
+                    purchasedTickets.forEach(ticket => {
+                        simSpentAmount += 1000; // Each ticket costs 1000 KRW
+                        
+                        // Calculate matching numbers
+                        let matches = ticket.numbers.filter(n => simulatedDraw.main.includes(n)).length;
+                        let hasBonus = ticket.numbers.includes(simulatedDraw.bonus);
+
+                        let prize = 0;
+                        if (matches === 6) {
+                            prize = 2000000000; // 1st Prize: approx 2 Billion KRW
+                            simRankCounts[1]++;
+                        } else if (matches === 5 && hasBonus) {
+                            prize = 60000000; // 2nd Prize: approx 60 Million KRW
+                            simRankCounts[2]++;
+                        } else if (matches === 5) {
+                            prize = 1500000; // 3rd Prize: approx 1.5 Million KRW
+                            simRankCounts[3]++;
+                        } else if (matches === 4) {
+                            prize = 50000; // 4th Prize: 50,000 KRW
+                            simRankCounts[4]++;
+                        } else if (matches === 3) {
+                            prize = 5000; // 5th Prize: 5,000 KRW
+                            simRankCounts[5]++;
+                        }
+
+                        simWonAmount += prize;
+                    });
+
+                    // Break conditions for achievements
+                    let stopNow = false;
+                    if (mode === '1' && simRankCounts[1] > 0) stopNow = true;
+                    if (mode === '2' && (simRankCounts[1] > 0 || simRankCounts[2] > 0)) stopNow = true;
+                    if (mode === '3' && (simRankCounts[1] > 0 || simRankCounts[2] > 0 || simRankCounts[3] > 0)) stopNow = true;
+                    if (mode === '1000' && drawsCountThisSession >= 1000) stopNow = true;
+                    if (mode === '10000' && drawsCountThisSession >= 10000) stopNow = true;
+                    if (mode === '100000' && drawsCountThisSession >= 100000) stopNow = true;
+
+                    // Absolute hard ceiling at 1 million iterations to prevent browser freeze
+                    if (simCountTotal >= 1000000) {
+                        alert('시뮬레이터 안전 한도인 1,000,000회 추첨에 도달하였습니다.');
+                        stopNow = true;
+                    }
+
+                    if (stopNow) {
+                        stopSimulation();
+                        triggerWinningConfetti(mode);
+                        break;
+                    }
+                }
+
+                updateSimulationReportUI();
+
+                if (isSimulating) {
+                    simIntervalId = setTimeout(runStep, 0); // Speed up
+                }
+            };
+
+            runStep();
+        }
+
+        function stopSimulation() {
+            isSimulating = false;
+            if (simIntervalId) clearTimeout(simIntervalId);
+            
+            document.getElementById('sim-btn-text').innerText = '시뮬레이션 전격 가동';
+            document.getElementById('sim-icon').className = 'fa-solid fa-bolt';
+            document.getElementById('btn-start-simulation').className = 'flex-1 bg-gradient-to-r from-red-500 to-pink-600 hover:from-red-400 hover:to-pink-500 text-white font-black py-3 px-6 rounded-xl shadow-lg hover:shadow-red-500/20 transition-all flex items-center justify-center gap-1.5 text-sm md:text-base';
+            document.getElementById('sim-indicator-dot').style.display = 'none';
+        }
+
+        function triggerWinningConfetti(mode) {
+            let maxRank = 5;
+            if (simRankCounts[1] > 0) maxRank = 1;
+            else if (simRankCounts[2] > 0) maxRank = 2;
+            else if (simRankCounts[3] > 0) maxRank = 3;
+            else if (simRankCounts[4] > 0) maxRank = 4;
+
+            if (maxRank <= 3) {
+                // Large celebration
+                confetti({
+                    particleCount: 150,
+                    spread: 80,
+                    origin: { y: 0.6 }
+                });
+                alert(`축하합니다! 초대박! 시뮬레이션 중 최대 [${maxRank}등] 당첨자가 출현하여 폭죽이 터집니다!`);
+            } else {
+                confetti({
+                    particleCount: 50,
+                    spread: 40,
+                    origin: { y: 0.7 }
+                });
+            }
+        }
+
+        function updateSimulationReportUI() {
+            document.getElementById('sim-total-count').innerText = `총 ${simCountTotal.toLocaleString()}회 추첨 완료`;
+            document.getElementById('sim-stat-spent').innerText = `${simSpentAmount.toLocaleString()} 원`;
+            document.getElementById('sim-stat-won').innerText = `${simWonAmount.toLocaleString()} 원`;
+            
+            // ROI
+            let roi = 0;
+            if (simSpentAmount > 0) {
+                roi = (simWonAmount / simSpentAmount) * 100;
+            }
+            document.getElementById('sim-stat-roi').innerText = `${roi.toFixed(2)}%`;
+            
+            // ROI color code
+            if (roi >= 100) document.getElementById('sim-stat-roi').className = 'text-sm font-black text-green-400';
+            else if (roi >= 10) document.getElementById('sim-stat-roi').className = 'text-sm font-black text-amber-400';
+            else document.getElementById('sim-stat-roi').className = 'text-sm font-black text-red-500';
+
+            // Donation calculation (approx 42% is designated as public lottery welfare fund in Korea)
+            let donation = simSpentAmount * 0.42;
+            document.getElementById('sim-stat-donation').innerText = `${Math.floor(donation).toLocaleString()} 원`;
+
+            // Rankings
+            document.getElementById('cnt-rank-1').innerText = simRankCounts[1].toLocaleString();
+            document.getElementById('cnt-rank-2').innerText = simRankCounts[2].toLocaleString();
+            document.getElementById('cnt-rank-3').innerText = simRankCounts[3].toLocaleString();
+            document.getElementById('cnt-rank-4').innerText = simRankCounts[4].toLocaleString();
+            document.getElementById('cnt-rank-5').innerText = simRankCounts[5].toLocaleString();
+        }
+
+        function resetSimulationStats() {
+            stopSimulation();
+            simCountTotal = 0;
+            simSpentAmount = 0;
+            simWonAmount = 0;
+            simRankCounts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+            updateSimulationReportUI();
+        }
+
+
+        // --- Tab 3: Deep Big Data Statistics ---
+        function renderStatisticsTab() {
+            const chartWrapper = document.getElementById('stats-freq-chart-container');
+            
+            if (totalDrawnTimes === 0) {
+                chartWrapper.innerHTML = `
+                    <div class="text-center py-20 col-span-full text-slate-500 text-sm">
+                        <i class="fa-solid fa-chart-column text-4xl mb-2.5 block text-slate-600"></i>
+                        데이터가 부족합니다. 추첨 시뮬레이션을 돌려 번호를 출현시켜주세요!
+                    </div>
+                `;
+                return;
+            }
+
+            chartWrapper.innerHTML = '';
+            
+            // Find max frequency to scale heights relatively
+            const maxFreq = Math.max(...globalFrequency.slice(1), 1);
+
+            // Populate columns
+            for (let num = 1; num <= 45; num++) {
+                const count = globalFrequency[num];
+                const pct = ((count / (totalDrawnTimes * 7)) * 100).toFixed(1); // relative percentage in all drawn balls
+                const barHeightPct = (count / maxFreq) * 100; // Relative height to maximum
+
+                const columnDiv = document.createElement('div');
+                columnDiv.className = 'flex flex-col items-center justify-end h-48 space-y-2 group relative';
+
+                // Color themes
+                let themeBg = 'bg-lottoYellow';
+                let themeText = 'text-lottoYellow';
+                if (num > 10 && num <= 20) { themeBg = 'bg-lottoBlue'; themeText = 'text-lottoBlue'; }
+                if (num > 20 && num <= 30) { themeBg = 'bg-lottoRed'; themeText = 'text-lottoRed'; }
+                if (num > 30 && num <= 40) { themeBg = 'bg-lottoGrey'; themeText = 'text-lottoGrey'; }
+                if (num > 40) { themeBg = 'bg-lottoGreen'; themeText = 'text-lottoGreen'; }
+
+                columnDiv.innerHTML = `
+                    <!-- Tooltip hovered detail -->
+                    <div class="absolute bottom-full left-1/2 transform -translate-x-1/2 bg-slate-950/95 border border-white/10 p-2 rounded-lg text-left text-[9px] w-24 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10 mb-2 shadow-xl">
+                        <span class="font-black text-slate-200 block mb-0.5">${num}번 볼</span>
+                        <span class="block text-slate-400">출현: ${count}회</span>
+                        <span class="block text-indigo-400">점유율: ${pct}%</span>
+                    </div>
+
+                    <!-- Small count label -->
+                    <span class="text-[9px] font-black text-slate-400 group-hover:text-slate-200 transition-colors">${count}</span>
+
+                    <!-- Visual relative bar -->
+                    <div class="w-2.5 sm:w-3.5 bg-slate-800 rounded-full flex-grow flex items-end overflow-hidden">
+                        <div class="${themeBg} w-full rounded-full transition-all" style="height: ${barHeightPct}%; min-height: 4px;"></div>
+                    </div>
+
+                    <!-- Number Label -->
+                    <span class="inline-flex h-5 w-5 sm:h-6 sm:w-6 rounded-full items-center justify-center font-black ${themeText} bg-slate-950 text-[10px] sm:text-xs border border-white/5 group-hover:scale-110 transition-transform">${num}</span>
+                `;
+                chartWrapper.appendChild(columnDiv);
+            }
+
+            // High priority HOT vs COLD analysis
+            const numbersAndFreq = [];
+            for (let i = 1; i <= 45; i++) {
+                numbersAndFreq.push({ number: i, freq: globalFrequency[i] });
+            }
+
+            // HOT (Sorted descending)
+            const sortedHot = [...numbersAndFreq].sort((a,b) => b.freq - a.freq);
+            const hotContainer = document.getElementById('stat-hot-numbers');
+            hotContainer.innerHTML = '';
+            for (let i = 0; i < 5; i++) {
+                const item = sortedHot[i];
+                if (item.freq === 0) break;
+                
+                let bg = 'ball-yellow';
+                if(item.number > 10 && item.number <= 20) bg = 'ball-blue';
+                if(item.number > 20 && item.number <= 30) bg = 'ball-red';
+                if(item.number > 30 && item.number <= 40) bg = 'ball-grey';
+                if(item.number > 40) bg = 'ball-green';
+
+                hotContainer.innerHTML += `
+                    <div class="flex items-center gap-1 bg-white/5 border border-white/5 px-2.5 py-1.5 rounded-xl text-[10px]">
+                        <span class="inline-flex h-5 w-5 rounded-full items-center justify-center font-extrabold ${bg} text-[9px] shadow-sm">${item.number}</span>
+                        <span class="font-bold text-slate-300">${item.freq}회</span>
+                    </div>
+                `;
+            }
+            if(hotContainer.innerHTML === '') hotContainer.innerHTML = '<span class="text-xs text-slate-500">분석 데이터 부족</span>';
+
+            // COLD (Sorted ascending)
+            const sortedCold = [...numbersAndFreq].sort((a,b) => a.freq - b.freq);
+            const coldContainer = document.getElementById('stat-cold-numbers');
+            coldContainer.innerHTML = '';
+            for (let i = 0; i < 5; i++) {
+                const item = sortedCold[i];
+                let bg = 'ball-yellow';
+                if(item.number > 10 && item.number <= 20) bg = 'ball-blue';
+                if(item.number > 20 && item.number <= 30) bg = 'ball-red';
+                if(item.number > 30 && item.number <= 40) bg = 'ball-grey';
+                if(item.number > 40) bg = 'ball-green';
+
+                coldContainer.innerHTML += `
+                    <div class="flex items-center gap-1 bg-white/5 border border-white/5 px-2.5 py-1.5 rounded-xl text-[10px]">
+                        <span class="inline-flex h-5 w-5 rounded-full items-center justify-center font-extrabold ${bg} text-[9px] shadow-sm">${item.number}</span>
+                        <span class="font-bold text-slate-300">${item.freq}회</span>
+                    </div>
+                `;
+            }
+
+            // Calculations for odd/even ratio
+            let totalOdd = 0;
+            let totalEven = 0;
+            for (let i = 1; i <= 45; i++) {
+                if (i % 2 !== 0) totalOdd += globalFrequency[i];
+                else totalEven += globalFrequency[i];
+            }
+            document.getElementById('stat-total-odd').innerText = `${totalOdd.toLocaleString()} 개`;
+            document.getElementById('stat-total-even').innerText = `${totalEven.toLocaleString()} 개`;
+
+            // Calculate ratio
+            let totalBalls = totalOdd + totalEven;
+            let goldenRatioPct = 0;
+            if (totalBalls > 0) {
+                // How close is it to 1:1 ratio
+                let delta = Math.abs(totalOdd - totalEven);
+                goldenRatioPct = Math.max(0, 100 - (delta / totalBalls) * 100);
+            }
+            document.getElementById('stat-total-golden-ratio').innerText = `${goldenRatioPct.toFixed(1)}%`;
+        }
+    </script>
+</body>
+</html>
