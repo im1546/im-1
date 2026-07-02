@@ -44,7 +44,7 @@
             </div>
             <div>
                 <a href="index.html">
-                    <h1 class="text-lg md:text-xl font-black tracking-wider bg-clip-text text-transparent bg-gradient-to-r from-yellow-300 via-indigo-200 to-indigo-400">LOTTO 6/45</h1>
+                    <h1 id="main-title" class="text-lg md:text-xl font-black tracking-wider bg-clip-text text-transparent bg-gradient-to-r from-yellow-300 via-indigo-200 to-indigo-400">로또</h1>
                 </a>
                 <p class="text-xs text-slate-400 font-medium">실시간 웹 기반 로또 종합 시뮬레이터</p>
             </div>
@@ -334,6 +334,22 @@
         <!-- Tab 3: Statistics & Analytics -->
         <section id="sect-stats" class="hidden space-y-6">
             <div class="glass-panel p-6 rounded-3xl space-y-6">
+                <!-- NEW CONTENT: Daily Lucky Number -->
+                <div class="bg-indigo-900/20 p-6 rounded-2xl border border-indigo-500/20">
+                    <h3 class="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-star text-yellow-400"></i> 오늘의 행운 번호 (제안)
+                    </h3>
+                    <div id="daily-lucky-numbers" class="flex gap-2 justify-center">
+                        <!-- JS injected -->
+                    </div>
+                </div>
+
+                <!-- NEW CONTENT: Insights -->
+                <div class="bg-slate-800/40 p-6 rounded-2xl border border-white/5">
+                    <h3 class="text-lg font-bold text-white mb-4">시뮬레이션 통계 통찰</h3>
+                    <p class="text-sm text-slate-300">현재까지 누적된 데이터를 기반으로, 특정 번호 조합이 실제 당첨 확률과 얼마나 근접하는지 실시간 분석 데이터를 제공합니다.</p>
+                </div>
+
                 <div>
                     <span class="bg-indigo-900/80 text-indigo-300 text-xs font-bold px-2.5 py-1 rounded-full border border-indigo-500/20 uppercase tracking-widest">Big Data Analytics</span>
                     <h2 class="text-xl font-bold mt-1 text-white">누적 출현 번호 빈도수 통계</h2>
@@ -417,7 +433,34 @@
 
     <!-- Logic Script -->
     <script>
-        document.getElementById('current-year').innerText = new Date().getFullYear();
+        // Set dynamic date
+        const today = new Date();
+        const dateStr = (today.getMonth() + 1) + "월 " + today.getDate() + "일";
+        
+        document.title = "로또 " + dateStr + " 시뮬레이터";
+        document.getElementById('main-title').innerText = "로또 " + dateStr;
+        document.getElementById('current-year').innerText = today.getFullYear();
+
+        // Render daily lucky numbers
+        function renderDailyLuckyNumbers() {
+            const container = document.getElementById('daily-lucky-numbers');
+            let numbers = [];
+            while(numbers.length < 6) {
+                let r = Math.floor(Math.random() * 45) + 1;
+                if(!numbers.includes(r)) numbers.push(r);
+            }
+            numbers.sort((a,b)=>a-b);
+            
+            container.innerHTML = numbers.map(n => {
+                let c = 'ball-yellow';
+                if(n > 10 && n <= 20) c = 'ball-blue';
+                if(n > 20 && n <= 30) c = 'ball-red';
+                if(n > 30 && n <= 40) c = 'ball-grey';
+                if(n > 40) c = 'ball-green';
+                return `<span class="inline-flex h-10 w-10 rounded-full items-center justify-center font-extrabold ${c} text-sm shadow-md">${n}</span>`;
+            }).join('');
+        }
+        renderDailyLuckyNumbers();
     </script>
     <script>
         // State variables
